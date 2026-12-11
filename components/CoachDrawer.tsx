@@ -1,14 +1,12 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { X, Sparkles, Video, ExternalLink, Loader2, CheckCircle2 } from "lucide-react";
+import { X, Sparkles, Video, Loader2, CheckCircle2 } from "lucide-react";
 import { CRBattle, CRCard } from "@/lib/clash";
 
 interface CoachDrawerProps {
   battle: CRBattle | null;
   playerTag: string;
   onClose: () => void;
-  quotaLeft: number;
-  onConsumeQuota: () => boolean;
 }
 
 function formatDeckList(cards: CRCard[]) {
@@ -17,10 +15,10 @@ function formatDeckList(cards: CRCard[]) {
       const tag =
         idx < 3 && c.evolutionLevel === 1
           ? " [EVO]"
-          : idx < 3 && c.evolutionLevel === 2
+          : idx < 3 && c.evolutionLevel && c.evolutionLevel >= 2
           ? " [HERO]"
           : "";
-      return `${c.name}${tag} (Lv ${c.level || "?"})`;
+      return `${c.name}${tag}`;
     })
     .join(", ");
 }
@@ -72,18 +70,12 @@ async function extractVideoFrames(file: File, maxFrames = 10): Promise<string[]>
   });
 }
 
-export default function CoachDrawer({
-  battle,
-  playerTag,
-  onClose,
-  quotaLeft,
-  onConsumeQuota
-}: CoachDrawerProps) {
+export default function CoachDrawer({ battle, playerTag, onClose }: CoachDrawerProps) {
   const [tab, setTab] = useState<"quick" | "video">("quick");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
-  const [sources, setSources] = useState<Array<{ title?: string; uri?: string }>>([]);
+  const [modelUsed, setModelUsed] = useState<string | null>(null);
   const [cached, setCached] = useState(false);
   const [videoStatus, setVideoStatus] = useState<string>("");
 
@@ -97,15 +89,15 @@ export default function CoachDrawer({
       try {
         const parsed = JSON.parse(saved);
         setReport(parsed.analysis);
-        setSources(parsed.sources || []);
+        setModelUsed(parsed.modelUsed || null);
         setCached(true);
         return;
       } catch {
-        // ignore bad cache
+        // ignore
       }
     }
     setReport(null);
-    setSources([]);
+    setModelUsed(null);
     setCached(false);
   }, [battle, tab, cacheKey]);
 
@@ -115,10 +107,6 @@ export default function CoachDrawer({
   const opp = battle.opponent[0];
 
   const runQuickAnalysis = async () => {
-    if (!cached && quotaLeft <= 0) {
-      setError("You used all weekly free analyses. Upgrade your plan in the Coaching Plans tab.");
-      return;
-    }
     setLoading(true);
     setError(null);
     try {
@@ -140,9 +128,8 @@ export default function CoachDrawer({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Analysis failed");
-      if (!cached) onConsumeQuota();
       setReport(data.analysis);
-      setSources(data.sources || []);
+      setModelUsed(data.modelUsed || null);
       setCached(true);
       localStorage.setItem(cacheKey, JSON.stringify(data));
     } catch (e: unknown) {
@@ -155,10 +142,6 @@ export default function CoachDrawer({
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!cached && quotaLeft <= 0) {
-      setError("You used all weekly analyses. Upgrade your plan in the Coaching Plans tab.");
-      return;
-    }
     setLoading(true);
     setError(null);
     try {
@@ -181,9 +164,8 @@ export default function CoachDrawer({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Video analysis failed");
-      if (!cached) onConsumeQuota();
       setReport(data.analysis);
-      setSources([]);
+      setModelUsed(data.modelUsed || null);
       setCached(true);
       localStorage.setItem(cacheKey, JSON.stringify(data));
     } catch (err: unknown) {
@@ -197,7 +179,6 @@ export default function CoachDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
       <div className="flex h-full w-full max-w-2xl flex-col border-l border-[#232d42] bg-[#0f141e]">
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-[#232d42] px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-white">Pro AI Match Coach</h2>
@@ -213,14 +194,11 @@ export default function CoachDrawer({
           </button>
         </div>
 
-        {/* Mode Switcher */}
         <div className="grid grid-cols-2 gap-2 border-b border-[#232d42] p-3">
           <button
             onClick={() => setTab("quick")}
             className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition ${
-              tab === "quick"
-                ? "bg-blue-600 text-white"
-                : "bg-[#182030] text-slate-300 hover:bg-[#1f293d]"
+              tab === "quick" ? "bg-blue-600 text-white" : "bg-[#182030] text-slate-300 hover:bg-[#1f293d]"
             }`}
           >
             <Sparkles className="h-4 w-4" /> Quick Pro Matchup
@@ -228,22 +206,26 @@ export default function CoachDrawer({
           <button
             onClick={() => setTab("video")}
             className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition ${
-              tab === "video"
-                ? "bg-purple-600 text-white"
-                : "bg-[#182030] text-slate-300 hover:bg-[#1f293d]"
+              tab === "video" ? "bg-purple-600 text-white" : "bg-[#182030] text-slate-300 hover:bg-[#1f293d]"
             }`}
           >
             <Video className="h-4 w-4" /> Video Replay Coach
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-5">
-          {cached && (
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Cached Report (0 credits spent)
-            </div>
-          )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {cached && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Cached Report
+              </span>
+            )}
+            {modelUsed && (
+              <span className="rounded-full bg-blue-500/15 px-3 py-1 text-xs font-medium text-blue-300">
+                Model: {modelUsed}
+              </span>
+            )}
+          </div>
 
           {error && (
             <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
@@ -256,8 +238,8 @@ export default function CoachDrawer({
               <Sparkles className="mx-auto mb-3 h-8 w-8 text-blue-400" />
               <h3 className="text-base font-bold text-white">Live Pro Matchup Breakdown</h3>
               <p className="mt-1 text-sm text-slate-400">
-                Searches RoyaleAPI, r/ClashRoyale, X, and YouTube for exact tile placements,
-                win-condition shifts, and throw conditions for this exact matchup.
+                Uses auto-fallback across Gemini free-tier models for exact tile placements,
+                win-condition shifts, and throw conditions.
               </p>
               <button
                 onClick={runQuickAnalysis}
@@ -273,17 +255,11 @@ export default function CoachDrawer({
               <Video className="mx-auto mb-3 h-8 w-8 text-purple-400" />
               <h3 className="text-base font-bold text-white">Upload Your Match Screen Recording</h3>
               <p className="mt-1 text-sm text-slate-400">
-                Select your Clash Royale replay video (.mp4 / .webm) from your tablet. Frames are
-                compressed on-device to 480p and inspected by Gemini Vision for exact misplays.
+                Select your Clash Royale replay video (.mp4 / .webm) from your tablet.
               </p>
               <label className="mt-4 inline-block cursor-pointer rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-purple-500">
                 Choose Replay Video
-                <input
-                  type="file"
-                  accept="video/*"
-                  onChange={handleVideoUpload}
-                  className="hidden"
-                />
+                <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
               </label>
             </div>
           )}
@@ -298,31 +274,8 @@ export default function CoachDrawer({
           )}
 
           {report && (
-            <div className="space-y-4">
-              <div className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-4 text-sm leading-relaxed text-slate-200">
-                {report}
-              </div>
-
-              {sources.length > 0 && (
-                <div className="rounded-xl border border-[#232d42] bg-[#121721] p-4">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Live Pro Sources Consulted
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {sources.map((s, idx) => (
-                      <a
-                        key={idx}
-                        href={s.uri}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md bg-[#182030] px-2.5 py-1 text-xs text-blue-400 hover:underline"
-                      >
-                        {s.title || "Source"} <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
+            <div className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-4 text-sm leading-relaxed text-slate-200">
+              {report}
             </div>
           )}
         </div>
