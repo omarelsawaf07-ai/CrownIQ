@@ -418,20 +418,29 @@ export default function HomePage() {
                     </span>
                   </div>
                   <DeckGrid cards={deck.cards} compact />
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="truncate text-[11px] text-slate-400">
-                      Played by: {deck.samplePlayers.join(", ")}
-                    </span>
+                                    <div className="flex flex-col gap-2.5 border-t border-[#232d42] pt-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-400">Used by:</span>
+                      {deck.samplePlayers.map((name) => (
+                        <span
+                          key={name}
+                          className="rounded-md bg-[#182030] border border-[#2a3650] px-2 py-0.5 text-xs font-semibold text-slate-100"
+                        >
+                          {name}
+                        </span>
+                      ))}
+                    </div>
                     <button
                       onClick={() => {
                         setLabDeck(deck.cards);
                         setActiveTab("decklab");
                       }}
-                      className="text-xs font-semibold text-blue-400 hover:underline"
+                      className="self-start rounded-lg bg-blue-600/15 px-3 py-1.5 text-xs font-semibold text-blue-400 hover:bg-blue-600/25"
                     >
                       Open in Deck Lab →
                     </button>
                   </div>
+
                 </div>
               ))}
             </div>
