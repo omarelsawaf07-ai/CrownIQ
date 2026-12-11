@@ -1,26 +1,34 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { CRCard, getCardArtCandidates } from "@/lib/clash";
 
 interface DeckGridProps {
   cards: CRCard[];
+  cardCatalog?: Record<number, CRCard>;
   compact?: boolean;
   onCardClick?: (index: number, card: CRCard) => void;
 }
 
 function CardTile({
   card,
+  catalogCard,
   idx,
   compact,
   onCardClick
 }: {
   card: CRCard;
+  catalogCard?: CRCard;
   idx: number;
   compact: boolean;
   onCardClick?: (index: number, card: CRCard) => void;
 }) {
-  const { urls, form } = getCardArtCandidates(card, idx);
+  const { urls, form } = getCardArtCandidates(card, idx, catalogCard);
   const [urlIndex, setUrlIndex] = useState(0);
+
+  useEffect(() => {
+    setUrlIndex(0);
+  }, [card.id, card.evolutionLevel, idx]);
+
   const currentUrl = urls[urlIndex] || "";
   const isSpecial = idx < 3;
 
@@ -95,13 +103,19 @@ function CardTile({
   );
 }
 
-export default function DeckGrid({ cards, compact = false, onCardClick }: DeckGridProps) {
+export default function DeckGrid({
+  cards,
+  cardCatalog,
+  compact = false,
+  onCardClick
+}: DeckGridProps) {
   return (
     <div className={`grid grid-cols-4 ${compact ? "gap-2" : "gap-3"}`}>
       {cards.slice(0, 8).map((card, idx) => (
         <CardTile
           key={`${card.id}-${idx}-${card.evolutionLevel || 0}`}
           card={card}
+          catalogCard={cardCatalog?.[card.id]}
           idx={idx}
           compact={compact}
           onCardClick={onCardClick}
