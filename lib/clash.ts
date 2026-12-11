@@ -122,41 +122,43 @@ export function toCardSlug(name: string): string {
 
 export function getCardArtCandidates(
   card: CRCard,
-  slotIndex?: number
+  slotIndex?: number,
+  catalogCard?: CRCard
 ): {
   urls: string[];
   form: "evo" | "hero" | "champ" | "normal";
 } {
   const isSpecialSlot = slotIndex === undefined || slotIndex < 3;
-  const rarity = (card.rarity || "").toLowerCase();
+  const rarity = (card.rarity || catalogCard?.rarity || "").toLowerCase();
   const slug = toCardSlug(card.name);
   const rawBase = "https://raw.githubusercontent.com/RoyaleAPI/cr-api-assets/master";
+
+  const evoUrl = card.iconUrls?.evolutionMedium || catalogCard?.iconUrls?.evolutionMedium;
+  const heroUrl = card.iconUrls?.heroMedium || catalogCard?.iconUrls?.heroMedium;
+  const baseUrl = card.iconUrls?.medium || catalogCard?.iconUrls?.medium;
 
   const urls: string[] = [];
   let form: "evo" | "hero" | "champ" | "normal" = "normal";
 
   if (isSpecialSlot && card.evolutionLevel === 1) {
     form = "evo";
-    if (card.iconUrls?.evolutionMedium) urls.push(card.iconUrls.evolutionMedium);
+    if (evoUrl) urls.push(evoUrl);
     urls.push(`${rawBase}/cards-150/${slug}-ev1.png`);
-  } else if (
-    isSpecialSlot &&
-    (card.evolutionLevel === 2 || (card.evolutionLevel && card.evolutionLevel >= 2))
-  ) {
+  } else if (isSpecialSlot && card.evolutionLevel && card.evolutionLevel >= 2) {
     form = "hero";
-    if (card.iconUrls?.heroMedium) urls.push(card.iconUrls.heroMedium);
+    if (heroUrl) urls.push(heroUrl);
     urls.push(`${rawBase}/cards-150-gold/${slug}-hero.png`);
     urls.push(`${rawBase}/cards-150/${slug}-hero.png`);
+    if (evoUrl) urls.push(evoUrl);
   } else if (isSpecialSlot && rarity === "champion") {
     form = "champ";
   }
 
-  if (card.iconUrls?.medium) urls.push(card.iconUrls.medium);
+  if (baseUrl) urls.push(baseUrl);
   urls.push(`${rawBase}/cards-150/${slug}.png`);
 
   return { urls: Array.from(new Set(urls.filter(Boolean))), form };
 }
-
 
 export function avgElixir(cards: CRCard[]): string {
   const costs = cards.map((c) => c.elixirCost).filter((n): n is number => typeof n === "number");
@@ -164,3 +166,12 @@ export function avgElixir(cards: CRCard[]): string {
   const sum = costs.reduce((a, b) => a + b, 0);
   return (sum / costs.length).toFixed(1);
 }
+
+export function shortestCycleCost(cards: CRCard[]): number {
+  const costs = cards
+    .map((c) => c.elixirCost)
+    .filter((n): n is number => typeof n === "number")
+    .sort((a, b) => a - b);
+  return costs.slice(0, 4).reduce((a, b) => a + b, 0);
+}
+
