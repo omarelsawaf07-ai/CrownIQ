@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Search,
   Trophy,
@@ -9,9 +9,10 @@ import {
   Crown,
   Sparkles,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  BarChart3
 } from "lucide-react";
-import { CRPlayer, CRBattle, CRCard, avgElixir } from "@/lib/clash";
+import { CRPlayer, CRBattle, CRCard, avgElixir, shortestCycleCost } from "@/lib/clash";
 import DeckGrid from "@/components/DeckGrid";
 import CoachDrawer from "@/components/CoachDrawer";
 
@@ -27,7 +28,7 @@ interface MetaDeck {
 }
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<"player" | "meta" | "decklab" | "plans">("player");
+  const [activeTab, setActiveTab] = useState<"player" | "meta" | "decklab">("player");
   const [tagInput, setTagInput] = useState("");
   const [loadingPlayer, setLoadingPlayer] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -35,34 +36,26 @@ export default function HomePage() {
   const [battles, setBattles] = useState<CRBattle[]>([]);
   const [selectedBattle, setSelectedBattle] = useState<CRBattle | null>(null);
 
-  // Live Meta Database
   const [metaDecks, setMetaDecks] = useState<MetaDeck[]>([]);
   const [metaScanned, setMetaScanned] = useState(0);
   const [loadingMeta, setLoadingMeta] = useState(false);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaFilter, setMetaFilter] = useState("");
 
-  // Live 100% Supercell Cards for Deck Lab
   const [allCards, setAllCards] = useState<CRCard[]>([]);
   const [labDeck, setLabDeck] = useState<CRCard[]>([]);
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [cardSearch, setCardSearch] = useState("");
   const [deckReport, setDeckReport] = useState<string | null>(null);
+  const [deckModelUsed, setDeckModelUsed] = useState<string | null>(null);
   const [loadingDeckAi, setLoadingDeckAi] = useState(false);
 
-  // Weekly Coaching Plan State
-  const [plan, setPlan] = useState<"free" | "pro" | "premium">("free");
-  const [quotaUsed, setQuotaUsed] = useState(0);
-  const maxQuota = plan === "free" ? 2 : plan === "pro" ? 20 : 999;
-  const quotaLeft = Math.max(0, maxQuota - quotaUsed);
+  const cardCatalog = useMemo(() => {
+    const map: Record<number, CRCard> = {};
+    for (const c of allCards) map[c.id] = c;
+    return map;
+  }, [allCards]);
 
-  const consumeQuota = () => {
-    if (quotaLeft <= 0) return false;
-    setQuotaUsed((q) => q + 1);
-    return true;
-  };
-
-  // Load 100% official cards from Supercell /v1/cards
   useEffect(() => {
     fetch("/api/cr/cards")
       .then((r) => r.json())
@@ -112,18 +105,28 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    if (activeTab === "meta" && metaDecks.length === 0 && !loadingMeta) {
+    if ((activeTab === "meta" || activeTab === "decklab") && metaDecks.length === 0 && !loadingMeta) {
       loadLiveMeta();
     }
   }, [activeTab]);
+
+  const labMetaMatch = useMemo(() => {
+    if (labDeck.length < 8 || metaDecks.length === 0) return null;
+    const ids = new Set(labDeck.map((c) => c.id));
+    return metaDecks.find((m) => m.cards.every((c) => ids.has(c.id))) || null;
+  }, [labDeck, metaDecks]);
+
+  const evoCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel === 1).length;
+  const heroCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel && c.evolutionLevel >= 2).length;
 
   const analyzeLabDeck = async () => {
     if (labDeck.length < 8) return;
     setLoadingDeckAi(true);
     setDeckReport(null);
+    setDeckModelUsed(null);
     try {
       const deckStr = labDeck
-        .map((c, idx) => `${c.name}${idx < 3 && c.evolutionLevel === 1 ? " [EVO]" : idx < 3 && c.evolutionLevel === 2 ? " [HERO]" : ""}`)
+        .map((c, idx) => `${c.name}${idx < 3 && c.evolutionLevel === 1 ? " [EVO]" : idx < 3 && c.evolutionLevel && c.evolutionLevel >= 2 ? " [HERO]" : ""}`)
         .join(", ");
       const res = await fetch("/api/ai/analyze", {
         method: "POST",
@@ -133,6 +136,7 @@ export default function HomePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Deck analysis failed");
       setDeckReport(data.analysis);
+      setDeckModelUsed(data.modelUsed || null);
     } catch (err: unknown) {
       setDeckReport(err instanceof Error ? `Error: ${err.message}` : "Error analyzing deck");
     } finally {
@@ -148,7 +152,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-[#232d42] bg-[#0b0e14]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
@@ -179,21 +182,16 @@ export default function HomePage() {
             </button>
           </form>
 
-          <button
-            onClick={() => setActiveTab("plans")}
-            className="rounded-full border border-[#232d42] bg-[#121721] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-blue-500"
-          >
-            {plan.toUpperCase()} • {plan === "premium" ? "Unlimited" : `${quotaLeft} left`}
-          </button>
+          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
+            DEV TEST MODE • Unlimited
+          </span>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
           {[
             { id: "player", label: "Player & Battles", icon: Swords },
             { id: "meta", label: "Live Meta Decks", icon: Flame },
-            { id: "decklab", label: "Deck Lab", icon: Layers },
-            { id: "plans", label: "Coaching Plans", icon: Crown }
+            { id: "decklab", label: "Deck Lab & Stats", icon: Layers }
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -213,9 +211,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        {/* TAB 1: PLAYER & BATTLES */}
         {activeTab === "player" && (
           <div className="space-y-6">
             {playerError && (
@@ -241,14 +237,13 @@ export default function HomePage() {
 
             {player && (
               <>
-                {/* Player Header */}
                 <div className="grid gap-4 md:grid-cols-3">
                   <div className="md:col-span-2 rounded-xl border border-[#232d42] bg-[#121721] p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h1 className="text-2xl font-extrabold text-white">{player.name}</h1>
                         <p className="text-xs text-slate-400">
-                          {player.tag} • {player.clan?.name || "No Clan"} • Level {player.expLevel}
+                          {player.tag} • {player.clan?.name || "No Clan"}
                         </p>
                       </div>
                       <div className="rounded-lg bg-amber-500/15 px-3 py-1.5 text-sm font-bold text-amber-400">
@@ -283,15 +278,12 @@ export default function HomePage() {
                       <span>CURRENT DECK</span>
                       <span>Avg {avgElixir(player.currentDeck)} Elixir</span>
                     </div>
-                    <DeckGrid cards={player.currentDeck} compact />
+                    <DeckGrid cards={player.currentDeck} cardCatalog={cardCatalog} compact />
                   </div>
                 </div>
 
-                {/* Battle Log */}
                 <div className="space-y-3">
-                  <h2 className="text-base font-bold text-white">
-                    Recent Battles ({battles.length})
-                  </h2>
+                  <h2 className="text-base font-bold text-white">Recent Battles ({battles.length})</h2>
                   {battles.map((b, i) => {
                     const me = b.team[0];
                     const opp = b.opponent[0];
@@ -303,11 +295,7 @@ export default function HomePage() {
                       <div
                         key={`${b.battleTime}-${i}`}
                         className={`rounded-xl border border-[#232d42] bg-[#121721] p-4 border-l-4 ${
-                          won
-                            ? "border-l-emerald-500"
-                            : lost
-                            ? "border-l-rose-500"
-                            : "border-l-slate-500"
+                          won ? "border-l-emerald-500" : lost ? "border-l-rose-500" : "border-l-slate-500"
                         }`}
                       >
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -341,16 +329,12 @@ export default function HomePage() {
 
                         <div className="grid gap-4 md:grid-cols-2">
                           <div>
-                            <div className="mb-1.5 text-xs font-semibold text-slate-300">
-                              {me.name} (You)
-                            </div>
-                            <DeckGrid cards={me.cards} compact />
+                            <div className="mb-2 text-xs font-semibold text-slate-200">{me.name} (You)</div>
+                            <DeckGrid cards={me.cards} cardCatalog={cardCatalog} compact />
                           </div>
                           <div>
-                            <div className="mb-1.5 text-xs font-semibold text-slate-300">
-                              {opp.name} (Opponent)
-                            </div>
-                            <DeckGrid cards={opp.cards} compact />
+                            <div className="mb-2 text-xs font-semibold text-slate-200">{opp.name} (Opponent)</div>
+                            <DeckGrid cards={opp.cards} cardCatalog={cardCatalog} compact />
                           </div>
                         </div>
                       </div>
@@ -362,15 +346,13 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* TAB 2: LIVE META DECKS (ALL DECKS FROM TOP LADDER) */}
         {activeTab === "meta" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl font-extrabold text-white">Live Top-Ladder Meta Decks</h1>
                 <p className="text-xs text-slate-400">
-                  Aggregated live from {metaScanned} real top-ladder battles ({metaDecks.length}{" "}
-                  unique decks found)
+                  Aggregated live from {metaScanned} real top-ladder battles ({metaDecks.length} unique decks)
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -405,10 +387,7 @@ export default function HomePage() {
 
             <div className="grid gap-4 md:grid-cols-2">
               {filteredMeta.map((deck) => (
-                <div
-                  key={deck.key}
-                  className="rounded-xl border border-[#232d42] bg-[#121721] p-4 space-y-3"
-                >
+                <div key={deck.key} className="rounded-xl border border-[#232d42] bg-[#121721] p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-emerald-400">
                       {deck.winRate}% WR ({deck.wins}W–{deck.losses}L)
@@ -417,8 +396,8 @@ export default function HomePage() {
                       {deck.avgElixir} Avg Elixir • {deck.games} games
                     </span>
                   </div>
-                  <DeckGrid cards={deck.cards} compact />
-                                    <div className="flex flex-col gap-2.5 border-t border-[#232d42] pt-3">
+                  <DeckGrid cards={deck.cards} cardCatalog={cardCatalog} compact />
+                  <div className="flex flex-col gap-2.5 border-t border-[#232d42] pt-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-semibold text-slate-400">Used by:</span>
                       {deck.samplePlayers.map((name) => (
@@ -440,22 +419,19 @@ export default function HomePage() {
                       Open in Deck Lab →
                     </button>
                   </div>
-
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* TAB 3: DECK LAB (100% LIVE SUPERCELL CARDS) */}
         {activeTab === "decklab" && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-extrabold text-white">Deck Lab & AI Critique</h1>
+                <h1 className="text-xl font-extrabold text-white">Deck Lab & Live Stats</h1>
                 <p className="text-xs text-slate-400">
-                  All {allCards.length} official Clash Royale cards synced live. Tap any slot to
-                  swap cards (Slots 1–3 support Evo/Hero forms).
+                  All {allCards.length} official Clash Royale cards synced live. Tap any slot to swap cards.
                 </p>
               </div>
               <button
@@ -468,172 +444,8 @@ export default function HomePage() {
               </button>
             </div>
 
-            <div className="rounded-xl border border-[#232d42] bg-[#121721] p-4">
-              <div className="mb-3 flex items-center justify-between text-xs text-slate-400">
-                <span>SLOTS 1–3: SPECIAL (EVO / HERO / WILD) • SLOTS 4–8: STANDARD</span>
-                <span>Avg {avgElixir(labDeck)} Elixir</span>
-              </div>
-              <DeckGrid
-                cards={labDeck}
-                onCardClick={(idx) => setPickingSlot(idx)}
-              />
-            </div>
-
-            {deckReport && (
-              <div className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-5 text-sm leading-relaxed text-slate-200">
-                {deckReport}
-              </div>
-            )}
-
-            {/* Card Picker Modal */}
-            {pickingSlot !== null && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-                <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-[#232d42] bg-[#0f141e] p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h3 className="font-bold text-white">Pick Card for Slot {pickingSlot + 1}</h3>
-                    <button
-                      onClick={() => setPickingSlot(null)}
-                      className="text-sm text-slate-400 hover:text-white"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  <input
-                    value={cardSearch}
-                    onChange={(e) => setCardSearch(e.target.value)}
-                    placeholder="Search any Clash Royale card..."
-                    className="mb-3 rounded-lg border border-[#232d42] bg-[#121721] px-3 py-2 text-sm text-white"
-                  />
-                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 overflow-y-auto pr-1">
-                    {allCards
-                      .filter((c) => c.name.toLowerCase().includes(cardSearch.toLowerCase()))
-                      .map((card) => (
-                        <button
-                          key={card.id}
-                          onClick={() => {
-                            const updated = [...labDeck];
-                            const hasEvo = Boolean(card.iconUrls?.evolutionMedium);
-                            const hasHero = Boolean(card.iconUrls?.heroMedium);
-                            updated[pickingSlot] = {
-                              ...card,
-                              evolutionLevel:
-                                pickingSlot < 3 ? (hasEvo ? 1 : hasHero ? 2 : 0) : 0
-                            };
-                            setLabDeck(updated);
-                            setPickingSlot(null);
-                          }}
-                          className="flex flex-col items-center rounded-lg border border-[#232d42] bg-[#121721] p-2 hover:border-blue-500"
-                        >
-                          <img
-                            src={
-                              pickingSlot < 3 && card.iconUrls?.evolutionMedium
-                                ? card.iconUrls.evolutionMedium
-                                : card.iconUrls?.medium
-                            }
-                            alt={card.name}
-                            className="h-14 w-14 object-contain"
-                          />
-                          <span className="mt-1 w-full truncate text-center text-[11px] text-slate-200">
-                            {card.name}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: COACHING PLANS */}
-        {activeTab === "plans" && (
-          <div className="space-y-4">
-            <div>
-              <h1 className="text-xl font-extrabold text-white">AI Coaching Plans</h1>
-              <p className="text-xs text-slate-400">
-                Player stats, battle logs, and live meta decks are 100% free. Coaching plans cover
-                AI Match & Video Replay reviews.
-              </p>
-            </div>
-            <div className="grid gap-4 md:grid-cols-3">
-              {[
-                {
-                  id: "free" as const,
-                  name: "Free",
-                  price: "$0 / wk",
-                  features: [
-                    "100% Free Player Lookup & Live Meta",
-                    "2 AI Matchup Reports / week",
-                    "Permanent report caching"
-                  ]
-                },
-                {
-                  id: "pro" as const,
-                  name: "Pro Coach",
-                  price: "$4.99 / wk",
-                  features: [
-                    "20 AI Matchup Reports / week",
-                    "5 Video Replay AI Reviews / week",
-                    "Priority Pro Deck Lab fixes"
-                  ]
-                },
-                {
-                  id: "premium" as const,
-                  name: "Premium Coach",
-                  price: "$11.99 / wk",
-                  features: [
-                    "Unlimited AI Matchup Reports",
-                    "25 Video Replay AI Reviews / week (Fair Use)",
-                    "Full Pro Matchup Grounding"
-                  ]
-                }
-              ].map((tier) => (
-                <div
-                  key={tier.id}
-                  className={`rounded-xl border p-5 ${
-                    plan === tier.id
-                      ? "border-blue-500 bg-[#182030]"
-                      : "border-[#232d42] bg-[#121721]"
-                  }`}
-                >
-                  <div className="text-lg font-bold text-white">{tier.name}</div>
-                  <div className="mt-1 text-2xl font-extrabold text-blue-400">{tier.price}</div>
-                  <ul className="mt-4 space-y-2 text-xs text-slate-300">
-                    {tier.features.map((f) => (
-                      <li key={f}>• {f}</li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => {
-                      setPlan(tier.id);
-                      setQuotaUsed(0);
-                    }}
-                    className="mt-5 w-full rounded-lg bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-500"
-                  >
-                    {plan === tier.id ? "Active Plan" : `Switch to ${tier.name}`}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Supercell Fan Content Policy Footer */}
-      <footer className="border-t border-[#232d42] bg-[#0b0e14] py-5 text-center text-[11px] text-slate-500 px-4">
-        This content is not affiliated with, endorsed, sponsored, or specifically approved by
-        Supercell and Supercell is not responsible for it. For more information see Supercell&apos;s
-        Fan Content Policy: www.supercell.com/fan-content-policy.
-      </footer>
-
-      {/* Pro AI Coach Side Drawer */}
-      <CoachDrawer
-        battle={selectedBattle}
-        playerTag={player?.tag || ""}
-        onClose={() => setSelectedBattle(null)}
-        quotaLeft={quotaLeft}
-        onConsumeQuota={consumeQuota}
-      />
-    </div>
-  );
-}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-[#232d42] bg-[#121721] p-4">
+                <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <BarChart3 className="h-3.5 w-3.5 text-fuchsia-400" /> Avg Elixir
+           
