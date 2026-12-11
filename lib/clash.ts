@@ -112,27 +112,51 @@ export async function crFetch<T>(path: string, revalidateSeconds = 120): Promise
   return res.json() as Promise<T>;
 }
 
-export function getCardArtUrl(card: CRCard, slotIndex?: number): {
-  url: string;
+export function toCardSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function getCardArtCandidates(
+  card: CRCard,
+  slotIndex?: number
+): {
+  urls: string[];
   form: "evo" | "hero" | "champ" | "normal";
 } {
   const isSpecialSlot = slotIndex === undefined || slotIndex < 3;
   const rarity = (card.rarity || "").toLowerCase();
+  const slug = toCardSlug(card.name);
+  const rawBase = "https://raw.githubusercontent.com/RoyaleAPI/cr-api-assets/master";
 
-  if (isSpecialSlot && card.evolutionLevel === 1 && card.iconUrls?.evolutionMedium) {
-    return { url: card.iconUrls.evolutionMedium, form: "evo" };
+  const urls: string[] = [];
+  let form: "evo" | "hero" | "champ" | "normal" = "normal";
+
+  if (isSpecialSlot && card.evolutionLevel === 1) {
+    form = "evo";
+    if (card.iconUrls?.evolutionMedium) urls.push(card.iconUrls.evolutionMedium);
+    urls.push(`${rawBase}/cards-150/${slug}-ev1.png`);
+  } else if (
+    isSpecialSlot &&
+    (card.evolutionLevel === 2 || (card.evolutionLevel && card.evolutionLevel >= 2))
+  ) {
+    form = "hero";
+    if (card.iconUrls?.heroMedium) urls.push(card.iconUrls.heroMedium);
+    urls.push(`${rawBase}/cards-150-gold/${slug}-hero.png`);
+    urls.push(`${rawBase}/cards-150/${slug}-hero.png`);
+  } else if (isSpecialSlot && rarity === "champion") {
+    form = "champ";
   }
-  if (isSpecialSlot && (card.evolutionLevel === 2 || (card.iconUrls?.heroMedium && card.evolutionLevel && card.evolutionLevel >= 2))) {
-    return {
-      url: card.iconUrls?.heroMedium || card.iconUrls?.medium || "",
-      form: "hero"
-    };
-  }
-  if (isSpecialSlot && rarity === "champion") {
-    return { url: card.iconUrls?.medium || "", form: "champ" };
-  }
-  return { url: card.iconUrls?.medium || "", form: "normal" };
+
+  if (card.iconUrls?.medium) urls.push(card.iconUrls.medium);
+  urls.push(`${rawBase}/cards-150/${slug}.png`);
+
+  return { urls: Array.from(new Set(urls.filter(Boolean))), form };
 }
+
 
 export function avgElixir(cards: CRCard[]): string {
   const costs = cards.map((c) => c.elixirCost).filter((n): n is number => typeof n === "number");
