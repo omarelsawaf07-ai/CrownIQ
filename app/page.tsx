@@ -20,7 +20,6 @@ import { CRPlayer, CRBattle, CRCard, avgElixir, shortestCycleCost } from "@/lib/
 import { detectArchetype } from "@/lib/cr-engine";
 import DeckGrid from "@/components/DeckGrid";
 import CoachDrawer from "@/components/CoachDrawer";
-import PlacementBoard from "@/components/PlacementBoard";
 
 interface MetaWindowStats {
   games: number;
