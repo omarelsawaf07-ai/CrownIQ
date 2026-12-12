@@ -4,8 +4,8 @@ import React from "react";
 interface PlacementBoardProps {
   cardName: string;
   tileLabel: string;
-  colTile: number; // 0..17 left to right
-  rowTile: number; // 0..31 top (opp) to bottom (player)
+  colTile: number;
+  rowTile: number;
   note: string;
 }
 
@@ -17,7 +17,7 @@ export default function PlacementBoard({
   note
 }: PlacementBoardProps) {
   const cols = 18;
-  const rows = 16; // Half-arena focus on player's side + river/bridge view (rows 12..27 mapped to 0..15)
+  const rows = 16;
   const startRow = 12;
 
   return (
@@ -30,12 +30,9 @@ export default function PlacementBoard({
       </div>
 
       <div className="relative mx-auto aspect-[18/16] w-full max-w-[320px] overflow-hidden rounded-lg border border-[#2a3752] bg-[#16281c]">
-        {/* River strip around row 15..16 (display index 3..4) */}
-        <div className="pointer-events-none absolute inset-x-0 top-[18.75%] h-[12.5%] bg-sky-500/25 border-y border-sky-400/40" />
-
-        {/* Bridges at col 3 (x=3..4) and col 14 (x=13..14) */}
-        <div className="pointer-events-none absolute top-[18.75%] left-[16.66%] h-[12.5%] w-[11.11%] rounded-sm bg-amber-700/70 border border-amber-400/50" />
-        <div className="pointer-events-none absolute top-[18.75%] left-[72.22%] h-[12.5%] w-[11.11%] rounded-sm bg-amber-700/70 border border-amber-400/50" />
+        <div className="pointer-events-none absolute inset-x-0 top-[18.75%] h-[12.5%] border-y border-sky-400/40 bg-sky-500/25" />
+        <div className="pointer-events-none absolute top-[18.75%] left-[16.66%] h-[12.5%] w-[11.11%] rounded-sm border border-amber-400/50 bg-amber-700/70" />
+        <div className="pointer-events-none absolute top-[18.75%] left-[72.22%] h-[12.5%] w-[11.11%] rounded-sm border border-amber-400/50 bg-amber-700/70" />
 
         <div
           className="grid h-full w-full"
@@ -48,8 +45,7 @@ export default function PlacementBoard({
             const actualRow = startRow + rIdx;
             return Array.from({ length: cols }).map((__, cIdx) => {
               const isTarget = cIdx === colTile && actualRow === rowTile;
-              const isPrincessTower =
-                actualRow === 24 && (cIdx === 3 || cIdx === 14);
+              const isPrincessTower = actualRow === 24 && (cIdx === 3 || cIdx === 14);
               const isKingTower = actualRow === 27 && (cIdx === 8 || cIdx === 9);
 
               return (
