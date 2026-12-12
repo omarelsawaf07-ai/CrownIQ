@@ -13,12 +13,28 @@ import {
   BarChart3,
   RotateCcw,
   Shield,
-  Zap
+  Zap,
+  MapPin
 } from "lucide-react";
 import { CRPlayer, CRBattle, CRCard, avgElixir, shortestCycleCost } from "@/lib/clash";
 import { detectArchetype } from "@/lib/cr-engine";
 import DeckGrid from "@/components/DeckGrid";
 import CoachDrawer from "@/components/CoachDrawer";
+import PlacementBoard from "@/components/PlacementBoard";
+
+interface MetaWindowStats {
+  games: number;
+  wins: number;
+  winRate: number;
+  usageShare: number;
+}
+
+interface MetaSampleMatchup {
+  playerName: string;
+  result: "W" | "L";
+  oppCards: string[];
+  battleTime: string;
+}
 
 interface MetaDeck {
   key: string;
@@ -27,8 +43,76 @@ interface MetaDeck {
   losses: number;
   games: number;
   winRate: number;
+  usageShare7d?: number;
+  metaScore?: number;
+  windows?: {
+    "1d": MetaWindowStats;
+    "3d": MetaWindowStats;
+    "7d": MetaWindowStats;
+  };
   avgElixir: string;
   samplePlayers: string[];
+  sampleMatchups?: MetaSampleMatchup[];
+}
+
+interface PlacementGuide {
+  cardName: string;
+  tileLabel: string;
+  colTile: number;
+  rowTile: number;
+  note: string;
+}
+
+function getPlacementGuides(cards: CRCard[]): PlacementGuide[] {
+  const guides: PlacementGuide[] = [];
+  for (const c of cards.slice(0, 8)) {
+    const n = c.name.toLowerCase();
+    if (n.includes("cannon") || n.includes("tesla") || n.includes("bomb tower") || n.includes("inferno tower")) {
+      guides.push({
+        cardName: c.name,
+        tileLabel: "4-3 High Pull",
+        colTile: 8,
+        rowTile: 20,
+        note: "Center-high pull tile to draw win-cons across both princess towers."
+      });
+    } else if (n.includes("x-bow") || n.includes("mortar")) {
+      guides.push({
+        cardName: c.name,
+        tileLabel: "5-3 River Siege",
+        colTile: 6,
+        rowTile: 18,
+        note: "Locks onto the tower when paired with cycle or defensive cover."
+      });
+    } else if (n.includes("golem") || n.includes("lava hound") || n.includes("royal giant")) {
+      guides.push({
+        cardName: c.name,
+        tileLabel: "Back Corner Tank",
+        colTile: 2,
+        rowTile: 27,
+        note: "Build elixir behind your heavy tank before crossing the bridge."
+      });
+    } else if (n.includes("hog rider") || n.includes("ram rider") || n.includes("battle ram")) {
+      guides.push({
+        cardName: c.name,
+        tileLabel: "Bridge Pressure",
+        colTile: 3,
+        rowTile: 16,
+        note: "Send at the bridge with cycle or spirit support when opponent lacks a counter."
+      });
+    }
+    if (guides.length >= 2) break;
+  }
+
+  if (guides.length === 0 && cards.length > 0) {
+    guides.push({
+      cardName: cards[0].name,
+      tileLabel: "4-3 Mid Defense",
+      colTile: 8,
+      rowTile: 20,
+      note: "Central defensive anchor to contest lane pushes and counter-push."
+    });
+  }
+  return guides;
 }
 
 export default function HomePage() {
@@ -45,6 +129,7 @@ export default function HomePage() {
   const [loadingMeta, setLoadingMeta] = useState(false);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaFilter, setMetaFilter] = useState("");
+  const [metaWindow, setMetaWindow] = useState<"1d" | "3d" | "7d">("7d");
 
   const [allCards, setAllCards] = useState<CRCard[]>([]);
   const [labDeck, setLabDeck] = useState<CRCard[]>([]);
@@ -122,17 +207,36 @@ export default function HomePage() {
 
   const evoCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel === 1).length;
   const heroCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel && c.evolutionLevel >= 2).length;
-  const totalElixirCost = labDeck.reduce((sum, c) => sum + (typeof c.elixirCost === "number" ? c.elixirCost : 0), 0);
+  const totalElixirCost = labDeck.reduce(
+    (sum, c) => sum + (typeof c.elixirCost === "number" ? c.elixirCost : 0),
+    0
+  );
   const detectedLabArchetype = detectArchetype(labDeck);
+  const placementGuides = useMemo(() => getPlacementGuides(labDeck), [labDeck]);
 
-  const elixirBreakdown = useMemo(() => {
-    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    for (const c of labDeck.slice(0, 8)) {
-      const cost = typeof c.elixirCost === "number" ? Math.max(1, Math.min(5, Math.round(c.elixirCost))) : 3;
-      counts[cost] = (counts[cost] || 0) + 1;
-    }
-    return [1, 2, 3, 4, 5].map((cost) => ({ cost, count: counts[cost] || 0 }));
-  }, [labDeck]);
+  const activeWindowStats = useMemo(() => {
+    if (!labMetaMatch) return null;
+    if (labMetaMatch.windows?.[metaWindow]) return labMetaMatch.windows[metaWindow];
+    return {
+      games: labMetaMatch.games,
+      wins: labMetaMatch.wins,
+      winRate: labMetaMatch.winRate,
+      usageShare: labMetaMatch.usageShare7d ?? 0
+    };
+  }, [labMetaMatch, metaWindow]);
+
+  const activeMetaScore = useMemo(() => {
+    if (!labMetaMatch) return null;
+    if (typeof labMetaMatch.metaScore === "number") return labMetaMatch.metaScore;
+    const usage = labMetaMatch.usageShare7d ?? 0;
+    return Math.max(
+      1,
+      Math.min(
+        99,
+        Math.round(labMetaMatch.winRate * 0.55 + Math.min(35, usage * 2.2) + Math.min(10, labMetaMatch.games * 1.5))
+      )
+    );
+  }, [labMetaMatch]);
 
   const toggleSlotSpecialForm = (slotIdx: number, targetLevel: number) => {
     setLabDeck((prev) =>
@@ -158,7 +262,16 @@ export default function HomePage() {
     setDeckModelUsed(null);
     try {
       const deckStr = labDeck
-        .map((c, idx) => `${c.name}${idx < 3 && c.evolutionLevel === 1 ? " [EVO]" : idx < 3 && c.evolutionLevel && c.evolutionLevel >= 2 ? " [HERO]" : ""}`)
+        .map(
+          (c, idx) =>
+            `${c.name}${
+              idx < 3 && c.evolutionLevel === 1
+                ? " [EVO]"
+                : idx < 3 && c.evolutionLevel && c.evolutionLevel >= 2
+                ? " [HERO]"
+                : ""
+            }`
+        )
         .join(", ");
       const res = await fetch("/api/ai/analyze", {
         method: "POST",
@@ -529,7 +642,6 @@ export default function HomePage() {
                   }}
                 />
 
-                {/* Quick Evo / Hero toggles for Slots 1-3 */}
                 <div className="border-t border-[#232d42] pt-3">
                   <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Special Slot Modifiers (Slots 1–3)
@@ -625,24 +737,123 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                {/* Elixir Cost Curve */}
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs font-semibold text-slate-400">Elixir Cost Curve</div>
-                  <div className="space-y-1.5">
-                    {elixirBreakdown.map(({ cost, count }) => (
-                      <div key={cost} className="flex items-center gap-2 text-xs">
-                        <span className="w-10 font-mono text-slate-400">{cost} Elx</span>
-                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#0b0e14]">
-                          <div
-                            className="h-full rounded-full bg-fuchsia-500 transition-all"
-                            style={{ width: `${Math.min(100, (count / 4) * 100)}%` }}
-                          />
+                {/* Meta Indicator (1D / 3D / 7D) */}
+                <div className="space-y-2 rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-300">Meta Indicator</span>
+                    <div className="flex items-center gap-1 rounded-lg bg-[#121721] p-0.5 text-[10px] font-bold">
+                      {(["1d", "3d", "7d"] as const).map((win) => (
+                        <button
+                          key={win}
+                          type="button"
+                          onClick={() => setMetaWindow(win)}
+                          className={`rounded px-2 py-0.5 uppercase transition ${
+                            metaWindow === win
+                              ? "bg-blue-600 text-white"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {win}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {labMetaMatch && activeWindowStats && activeMetaScore !== null ? (
+                    <>
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-xl font-extrabold text-emerald-400">
+                          {activeMetaScore}/99 Meta Score
+                        </span>
+                        <span className="text-xs font-semibold text-blue-300">
+                          {activeWindowStats.usageShare}% usage ({activeWindowStats.games}g)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#121721]">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all"
+                          style={{ width: `${activeMetaScore}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-slate-400">
+                        <span>
+                          {metaWindow.toUpperCase()} Win Rate: {activeWindowStats.winRate}%
+                        </span>
+                        <span>7D Total: {labMetaMatch.games} games</span>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      Not matched in current top-ladder scan—adjust cards or load a meta deck to see 1D/3D/7D usage & meta score.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Visual Placement Diagrams + Top-Ladder Matchups */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+              <div className="lg:col-span-7 rounded-2xl border border-[#232d42] bg-[#121721] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <MapPin className="h-4 w-4 text-fuchsia-400" />
+                    Key Tile Placements
+                  </h2>
+                  <a
+                    href="https://www.youtube.com/watch?v=iy7102X1rRI"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-semibold text-blue-400 hover:underline"
+                  >
+                    Placement Video Guide →
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {placementGuides.map((g) => (
+                    <PlacementBoard
+                      key={`${g.cardName}-${g.tileLabel}`}
+                      cardName={g.cardName}
+                      tileLabel={g.tileLabel}
+                      colTile={g.colTile}
+                      rowTile={g.rowTile}
+                      note={g.note}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-[#232d42] bg-[#121721] p-4 space-y-3">
+                <h2 className="text-sm font-bold text-white">Top-Ladder Deck Logs</h2>
+                {labMetaMatch?.sampleMatchups && labMetaMatch.sampleMatchups.length > 0 ? (
+                  <div className="space-y-2">
+                    {labMetaMatch.sampleMatchups.map((m, idx) => (
+                      <div
+                        key={`${m.battleTime}-${idx}`}
+                        className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-2.5 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-200">{m.playerName}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              m.result === "W"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "bg-red-500/20 text-red-300"
+                            }`}
+                          >
+                            {m.result === "W" ? "WIN" : "LOSS"}
+                          </span>
                         </div>
-                        <span className="w-4 text-right font-semibold text-slate-200">{count}</span>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          vs {m.oppCards.join(", ")}
+                        </div>
                       </div>
                     ))}
                   </div>
-                </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Load a deck from Live Meta or scan top ladder logs to view recent pro/top-player games using this setup.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -653,8 +864,18 @@ export default function HomePage() {
                     Model: {deckModelUsed}
                   </span>
                 )}
-                <div className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-5 text-sm leading-relaxed text-slate-200">
-                  {deckReport}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {deckReport
+                    .split(/\n{2,}/)
+                    .filter((block) => block.trim().length > 0)
+                    .map((block, idx) => (
+                      <div
+                        key={`ai-card-${idx}`}
+                        className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-4 text-sm leading-relaxed text-slate-200"
+                      >
+                        {block.trim()}
+                      </div>
+                    ))}
                 </div>
               </div>
             )}
@@ -698,7 +919,6 @@ export default function HomePage() {
                                     pickingSlot < 3 ? (hasEvo ? 1 : hasHero ? 2 : 0) : 0
                                 };
 
-                                // If picking a card already in another slot, swap the two slots
                                 if (duplicateIdx !== -1) {
                                   const displaced = updated[pickingSlot];
                                   updated[duplicateIdx] = {
