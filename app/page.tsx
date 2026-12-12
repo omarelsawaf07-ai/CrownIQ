@@ -10,7 +10,10 @@ import {
   Sparkles,
   Loader2,
   AlertCircle,
-  BarChart3
+  BarChart3,
+  RotateCcw,
+  Shield,
+  Zap
 } from "lucide-react";
 import { CRPlayer, CRBattle, CRCard, avgElixir, shortestCycleCost } from "@/lib/clash";
 import { detectArchetype } from "@/lib/cr-engine";
@@ -122,6 +125,32 @@ export default function HomePage() {
   const totalElixirCost = labDeck.reduce((sum, c) => sum + (typeof c.elixirCost === "number" ? c.elixirCost : 0), 0);
   const detectedLabArchetype = detectArchetype(labDeck);
 
+  const elixirBreakdown = useMemo(() => {
+    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    for (const c of labDeck.slice(0, 8)) {
+      const cost = typeof c.elixirCost === "number" ? Math.max(1, Math.min(5, Math.round(c.elixirCost))) : 3;
+      counts[cost] = (counts[cost] || 0) + 1;
+    }
+    return [1, 2, 3, 4, 5].map((cost) => ({ cost, count: counts[cost] || 0 }));
+  }, [labDeck]);
+
+  const toggleSlotSpecialForm = (slotIdx: number, targetLevel: number) => {
+    setLabDeck((prev) =>
+      prev.map((c, idx) => {
+        if (idx !== slotIdx || idx >= 3) return c;
+        const nextLevel = c.evolutionLevel === targetLevel ? 0 : targetLevel;
+        return { ...c, evolutionLevel: nextLevel };
+      })
+    );
+  };
+
+  const resetDeckToDefault = () => {
+    if (allCards.length >= 8) {
+      setLabDeck(allCards.slice(0, 8));
+      setDeckReport(null);
+    }
+  };
+
   const analyzeLabDeck = async () => {
     if (labDeck.length < 8) return;
     setLoadingDeckAi(true);
@@ -153,6 +182,8 @@ export default function HomePage() {
       : d.cards.some((c) => c.name.toLowerCase().includes(metaFilter.toLowerCase()))
   );
 
+  const activePickingCard = pickingSlot !== null ? labDeck[pickingSlot] : null;
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 border-b border-[#232d42] bg-[#0b0e14]/95 backdrop-blur">
@@ -166,177 +197,202 @@ export default function HomePage() {
             </span>
           </div>
 
-          <form onSubmit={searchPlayer} className="flex flex-1 max-w-md items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <nav className="flex items-center gap-1 rounded-xl border border-[#232d42] bg-[#121721] p-1 text-xs font-semibold">
+            <button
+              onClick={() => setActiveTab("player")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                activeTab === "player" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Player Scout
+            </button>
+            <button
+              onClick={() => setActiveTab("meta")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                activeTab === "meta" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Live Meta
+            </button>
+            <button
+              onClick={() => setActiveTab("decklab")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                activeTab === "decklab" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Deck Lab
+            </button>
+          </nav>
+
+          <form onSubmit={searchPlayer} className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-slate-400" />
               <input
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
-                placeholder="Enter Player Tag (e.g. #2PP0LYQ)"
-                className="w-full rounded-lg border border-[#232d42] bg-[#121721] py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                placeholder="Player tag e.g. #2P0LYQ"
+                className="w-48 sm:w-56 rounded-lg border border-[#232d42] bg-[#121721] py-1.5 pr-3 pl-8 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={loadingPlayer}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {loadingPlayer ? "..." : "Lookup"}
+              {loadingPlayer ? <Loader2 className="h-4 w-4 animate-spin" /> : "Scout"}
             </button>
           </form>
-
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
-            DEV TEST MODE • Unlimited
-          </span>
-        </div>
-
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
-          {[
-            { id: "player", label: "Player & Battles", icon: Swords },
-            { id: "meta", label: "Live Meta Decks", icon: Flame },
-            { id: "decklab", label: "Deck Lab & Stats", icon: Layers }
-          ].map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id as typeof activeTab)}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                  activeTab === t.id
-                    ? "bg-[#182030] text-blue-400 border border-[#232d42]"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" /> {t.label}
-              </button>
-            );
-          })}
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         {activeTab === "player" && (
           <div className="space-y-6">
-            {playerError && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{playerError}</span>
+            {!player && !loadingPlayer && !playerError && (
+              <div className="rounded-2xl border border-[#232d42] bg-[#121721] p-8 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600/20 text-blue-400">
+                  <Swords className="h-6 w-6" />
+                </div>
+                <h1 className="text-2xl font-extrabold text-white">Clash Royale Matchup & Deck Coach</h1>
+                <p className="mx-auto mt-2 max-w-xl text-sm text-slate-400">
+                  Enter any Clash Royale player tag above to inspect live battle logs, matchup win/loss
+                  context, and get post-match coaching or build and test decks in Deck Lab.
+                </p>
               </div>
             )}
 
-            {!player && !loadingPlayer && (
-              <div className="rounded-2xl border border-[#232d42] bg-[#121721] p-8 text-center">
-                <Trophy className="mx-auto mb-3 h-10 w-10 text-blue-400" />
-                <h1 className="text-2xl font-extrabold text-white">
-                  Live Clash Royale Account & Pro AI Coaching
-                </h1>
-                <p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">
-                  Enter any Clash Royale player tag above to pull real live battle logs directly
-                  from Supercell&apos;s API, inspect every Evolution & Hero, and get pro-level
-                  matchup or video replay coaching.
-                </p>
+            {playerError && (
+              <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-200">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                <div>{playerError}</div>
+              </div>
+            )}
+
+            {loadingPlayer && (
+              <div className="flex items-center justify-center gap-2 py-12 text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
+                <span>Fetching live player profile & battle log...</span>
               </div>
             )}
 
             {player && (
               <>
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="md:col-span-2 rounded-xl border border-[#232d42] bg-[#121721] p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <div className="rounded-2xl border border-[#232d42] bg-[#121721] p-5 lg:col-span-1">
+                    <div className="flex items-start justify-between">
                       <div>
-                        <h1 className="text-2xl font-extrabold text-white">{player.name}</h1>
-                        <p className="text-xs text-slate-400">
-                          {player.tag} • {player.clan?.name || "No Clan"}
-                        </p>
+                        <h1 className="text-xl font-extrabold text-white">{player.name}</h1>
+                        <p className="text-xs font-mono text-slate-400">{player.tag}</p>
+                        {player.clan && (
+                          <p className="mt-1 text-xs text-blue-400">
+                            {player.clan.name} ({player.clan.tag})
+                          </p>
+                        )}
                       </div>
-                      <div className="rounded-lg bg-amber-500/15 px-3 py-1.5 text-sm font-bold text-amber-400">
-                        🏆 {player.trophies.toLocaleString()} Trophies
-                      </div>
+                      <span className="rounded-lg bg-blue-500/15 px-2.5 py-1 text-xs font-bold text-blue-300">
+                        Lv.{player.expLevel}
+                      </span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-3 text-center">
-                      <div className="rounded-lg bg-[#182030] p-3">
+                    <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#232d42] pt-4 text-sm">
+                      <div>
+                        <div className="text-xs text-slate-400">Trophies</div>
+                        <div className="mt-0.5 flex items-center gap-1 font-bold text-amber-400">
+                          <Trophy className="h-4 w-4" />
+                          {player.trophies.toLocaleString()}
+                        </div>
+                      </div>
+                      <div>
                         <div className="text-xs text-slate-400">Best Trophies</div>
-                        <div className="text-base font-bold text-white">
+                        <div className="mt-0.5 font-bold text-slate-200">
                           {player.bestTrophies.toLocaleString()}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-[#182030] p-3">
-                        <div className="text-xs text-slate-400">Wins / Losses</div>
-                        <div className="text-base font-bold text-white">
-                          {player.wins.toLocaleString()} / {player.losses.toLocaleString()}
+                      <div>
+                        <div className="text-xs text-slate-400">3-Crown Wins</div>
+                        <div className="mt-0.5 flex items-center gap-1 font-bold text-orange-400">
+                          <Flame className="h-4 w-4" />
+                          {player.threeCrownWins.toLocaleString()}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-[#182030] p-3">
-                        <div className="text-xs text-slate-400">3-Crown Wins</div>
-                        <div className="text-base font-bold text-white">
-                          {player.threeCrownWins.toLocaleString()}
+                      <div>
+                        <div className="text-xs text-slate-400">Arena</div>
+                        <div className="mt-0.5 truncate font-semibold text-slate-200">
+                          {player.arena?.name || "—"}
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#232d42] bg-[#121721] p-4">
-                    <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-400">
-                      <span>CURRENT DECK</span>
-                      <span>Avg {avgElixir(player.currentDeck)} Elixir</span>
+                  <div className="rounded-2xl border border-[#232d42] bg-[#121721] p-5 lg:col-span-2">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-300">
+                        <Layers className="h-4 w-4 text-blue-400" />
+                        Active Battle Deck
+                      </h2>
+                      <span className="text-xs font-semibold text-fuchsia-400">
+                        Avg {avgElixir(player.currentDeck)} Elixir
+                      </span>
                     </div>
                     <DeckGrid cards={player.currentDeck} cardCatalog={cardCatalog} compact />
                   </div>
                 </div>
 
                 <div className="space-y-3">
-                  <h2 className="text-base font-bold text-white">Recent Battles ({battles.length})</h2>
+                  <h2 className="text-base font-bold text-white">
+                    Recent Battles ({battles.length}) — Click any match for AI Replay Coach
+                  </h2>
+
                   {battles.map((b, i) => {
-                    const me = b.team[0];
-                    const opp = b.opponent[0];
+                    const me = b.team?.[0];
+                    const opp = b.opponent?.[0];
                     if (!me || !opp) return null;
                     const won = me.crowns > opp.crowns;
-                    const lost = me.crowns < opp.crowns;
+                    const draw = me.crowns === opp.crowns;
 
                     return (
                       <div
                         key={`${b.battleTime}-${i}`}
-                        className={`rounded-xl border border-[#232d42] bg-[#121721] p-4 border-l-4 ${
-                          won ? "border-l-emerald-500" : lost ? "border-l-rose-500" : "border-l-slate-500"
-                        }`}
+                        onClick={() => setSelectedBattle(b)}
+                        className="cursor-pointer rounded-xl border border-[#232d42] bg-[#121721] p-4 transition hover:border-blue-500/70"
                       >
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
                             <span
-                              className={`rounded px-2 py-0.5 text-xs font-bold ${
+                              className={`rounded px-2 py-0.5 font-extrabold uppercase ${
                                 won
-                                  ? "bg-emerald-500/20 text-emerald-400"
-                                  : lost
-                                  ? "bg-rose-500/20 text-rose-400"
-                                  : "bg-slate-600/30 text-slate-300"
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : draw
+                                  ? "bg-slate-500/20 text-slate-300"
+                                  : "bg-red-500/20 text-red-300"
                               }`}
                             >
-                              {won ? "VICTORY" : lost ? "DEFEAT" : "DRAW"} {me.crowns}–{opp.crowns}
+                              {won ? "Victory" : draw ? "Draw" : "Defeat"}
                             </span>
-                            <span className="text-xs text-slate-400">
+                            <span className="font-semibold text-slate-300">
                               {b.gameMode?.name || b.type}
-                              {typeof me.elixirLeaked === "number"
-                                ? ` • Leaked ${me.elixirLeaked.toFixed(1)} Elixir`
-                                : ""}
                             </span>
+                            <span className="text-slate-500">• {b.arena?.name || ""}</span>
                           </div>
-
-                          <button
-                            onClick={() => setSelectedBattle(b)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" /> AI Coach Report
-                          </button>
+                          <span className="font-bold text-white">
+                            {me.crowns} – {opp.crowns} Crowns •{" "}
+                            <span className="text-blue-400 underline">Analyze Matchup</span>
+                          </span>
                         </div>
 
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                           <div>
-                            <div className="mb-2 text-xs font-semibold text-slate-200">{me.name} (You)</div>
+                            <div className="mb-1.5 flex justify-between text-xs text-slate-400">
+                              <span className="font-semibold text-slate-200">{me.name} (You)</span>
+                              <span>Avg {avgElixir(me.cards)}</span>
+                            </div>
                             <DeckGrid cards={me.cards} cardCatalog={cardCatalog} compact />
                           </div>
                           <div>
-                            <div className="mb-2 text-xs font-semibold text-slate-200">{opp.name} (Opponent)</div>
+                            <div className="mb-1.5 flex justify-between text-xs text-slate-400">
+                              <span className="font-semibold text-slate-200">{opp.name} (Opponent)</span>
+                              <span>Avg {avgElixir(opp.cards)}</span>
+                            </div>
                             <DeckGrid cards={opp.cards} cardCatalog={cardCatalog} compact />
                           </div>
                         </div>
@@ -350,12 +406,12 @@ export default function HomePage() {
         )}
 
         {activeTab === "meta" && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl font-extrabold text-white">Live Top-Ladder Meta Decks</h1>
                 <p className="text-xs text-slate-400">
-                  Aggregated live from {metaScanned} real top-ladder battles ({metaDecks.length} unique decks)
+                  Aggregated from recent top-player battles ({metaScanned} battles scanned)
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -363,68 +419,67 @@ export default function HomePage() {
                   value={metaFilter}
                   onChange={(e) => setMetaFilter(e.target.value)}
                   placeholder="Filter by card name..."
-                  className="rounded-lg border border-[#232d42] bg-[#121721] px-3 py-1.5 text-sm text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="rounded-lg border border-[#232d42] bg-[#121721] px-3 py-1.5 text-sm text-white placeholder:text-slate-500"
                 />
                 <button
                   onClick={loadLiveMeta}
-                  disabled={loadingMeta}
-                  className="rounded-lg bg-[#182030] border border-[#232d42] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-500"
+                  className="rounded-lg border border-[#232d42] bg-[#121721] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-blue-500"
                 >
-                  {loadingMeta ? "Scanning..." : "Refresh Live"}
+                  Refresh
                 </button>
               </div>
             </div>
 
             {metaError && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+              <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-200">
                 {metaError}
               </div>
             )}
 
-            {loadingMeta && (
-              <div className="flex items-center justify-center py-12 text-slate-400">
-                <Loader2 className="mr-2 h-5 w-5 animate-spin text-blue-400" />
-                Scanning real top-ladder battle logs...
+            {loadingMeta ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
+                <span>Scanning top ladder battle logs...</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {filteredMeta.map((deck) => (
+                  <div
+                    key={deck.key}
+                    className="rounded-2xl border border-[#232d42] bg-[#121721] p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-sm font-extrabold text-emerald-400">
+                          {deck.winRate}% WR
+                        </span>
+                        <span className="ml-2 text-xs text-slate-400">
+                          ({deck.wins}W–{deck.losses}L • {deck.games} games)
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-fuchsia-400">
+                        {deck.avgElixir} Avg Elixir
+                      </span>
+                    </div>
+
+                    <DeckGrid cards={deck.cards} cardCatalog={cardCatalog} compact />
+
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
+                      <span>Sample: {deck.samplePlayers.slice(0, 2).join(", ")}</span>
+                      <button
+                        onClick={() => {
+                          setLabDeck(deck.cards);
+                          setActiveTab("decklab");
+                        }}
+                        className="font-semibold text-blue-400 hover:underline"
+                      >
+                        Load in Deck Lab →
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-
-            <div className="grid gap-4 md:grid-cols-2">
-              {filteredMeta.map((deck) => (
-                <div key={deck.key} className="rounded-xl border border-[#232d42] bg-[#121721] p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-emerald-400">
-                      {deck.winRate}% WR ({deck.wins}W–{deck.losses}L)
-                    </span>
-                    <span className="text-slate-400">
-                      {deck.avgElixir} Avg Elixir • {deck.games} games
-                    </span>
-                  </div>
-                  <DeckGrid cards={deck.cards} cardCatalog={cardCatalog} compact />
-                  <div className="flex flex-col gap-2.5 border-t border-[#232d42] pt-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-slate-400">Used by:</span>
-                      {deck.samplePlayers.map((name) => (
-                        <span
-                          key={name}
-                          className="rounded-md bg-[#182030] border border-[#2a3650] px-2 py-0.5 text-xs font-semibold text-slate-100"
-                        >
-                          {name}
-                        </span>
-                      ))}
-                    </div>
-                    <button
-                      onClick={() => {
-                        setLabDeck(deck.cards);
-                        setActiveTab("decklab");
-                      }}
-                      className="self-start rounded-lg bg-blue-600/15 px-3 py-1.5 text-xs font-semibold text-blue-400 hover:bg-blue-600/25"
-                    >
-                      Open in Deck Lab →
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
 
@@ -432,19 +487,276 @@ export default function HomePage() {
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-extrabold text-white">Deck Lab & Live Stats</h1>
+                <h1 className="text-xl font-extrabold text-white">Deck Builder & Live Stats</h1>
                 <p className="text-xs text-slate-400">
                   Archetype: <span className="font-semibold text-blue-400">{detectedLabArchetype}</span> • {allCards.length} official cards synced
                 </p>
               </div>
-              <button
-                onClick={analyzeLabDeck}
-                disabled={loadingDeckAi || labDeck.length < 8}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-              >
-                <Sparkles className="h-4 w-4" />
-                {loadingDeckAi ? "Analyzing..." : "Get Pro AI Deck Fix"}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={resetDeckToDefault}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#232d42] bg-[#121721] px-3 py-2 text-xs font-semibold text-slate-300 hover:border-slate-500 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Deck
+                </button>
+                <button
+                  onClick={analyzeLabDeck}
+                  disabled={loadingDeckAi || labDeck.length < 8}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {loadingDeckAi ? "Analyzing..." : "Get Pro AI Deck Fix"}
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3"
+            {/* Deck Builder Left + Live Stats Right */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+              {/* Left: Deck Grid & Slot Controls */}
+              <div className="lg:col-span-7 space-y-4 rounded-2xl border border-[#232d42] bg-[#121721] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                  <span>SLOTS 1–3: EVO / HERO / SPECIAL • SLOTS 4–8: STANDARD</span>
+                  <span className="text-blue-400 font-medium">Tap any card to swap</span>
+                </div>
+
+                <DeckGrid
+                  cards={labDeck}
+                  cardCatalog={cardCatalog}
+                  onCardClick={(idx) => {
+                    setCardSearch("");
+                    setPickingSlot(idx);
+                  }}
+                />
+
+                {/* Quick Evo / Hero toggles for Slots 1-3 */}
+                <div className="border-t border-[#232d42] pt-3">
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Special Slot Modifiers (Slots 1–3)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {labDeck.slice(0, 3).map((card, idx) => (
+                      <div
+                        key={`mod-${card.id}-${idx}`}
+                        className="flex items-center justify-between rounded-xl border border-[#232d42] bg-[#0b0e14]/70 px-2.5 py-2 text-xs"
+                      >
+                        <span className="truncate font-semibold text-slate-200 pr-2">
+                          #{idx + 1} {card.name}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleSlotSpecialForm(idx, 1)}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition ${
+                              card.evolutionLevel === 1
+                                ? "bg-purple-600 text-white"
+                                : "bg-[#121721] text-slate-400 hover:text-purple-300 border border-[#232d42]"
+                            }`}
+                          >
+                            EVO
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleSlotSpecialForm(idx, 2)}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition ${
+                              card.evolutionLevel && card.evolutionLevel >= 2
+                                ? "bg-amber-500 text-black"
+                                : "bg-[#121721] text-slate-400 hover:text-amber-300 border border-[#232d42]"
+                            }`}
+                          >
+                            HERO
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Live Deck Stats Panel */}
+              <div className="lg:col-span-5 rounded-2xl border border-[#232d42] bg-[#121721] p-4 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#232d42] pb-3">
+                  <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-200">
+                    <BarChart3 className="h-4 w-4 text-fuchsia-400" />
+                    Deck Stats
+                  </h2>
+                  <span className="rounded-full bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">
+                    {detectedLabArchetype}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3">
+                    <div className="text-xs text-slate-400">Avg Elixir</div>
+                    <div className="mt-1 text-2xl font-extrabold text-fuchsia-400">
+                      {avgElixir(labDeck)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3">
+                    <div className="text-xs text-slate-400">4-Card Cycle</div>
+                    <div className="mt-1 flex items-center gap-1.5 text-2xl font-extrabold text-blue-400">
+                      <Zap className="h-4 w-4 text-blue-400" />
+                      {shortestCycleCost(labDeck)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3">
+                    <div className="text-xs text-slate-400">Total Elixir</div>
+                    <div className="mt-1 text-xl font-extrabold text-slate-100">
+                      {totalElixirCost}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3">
+                    <div className="text-xs text-slate-400">Evo / Hero</div>
+                    <div className="mt-1 text-sm font-extrabold text-purple-300">
+                      {evoCount} Evo • <span className="text-amber-300">{heroCount} Hero</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#232d42] bg-[#0b0e14]/70 p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <Shield className="h-4 w-4 text-emerald-400" />
+                    <span>Live Meta Match</span>
+                  </div>
+                  <div className="text-sm font-extrabold text-emerald-400">
+                    {labMetaMatch
+                      ? `${labMetaMatch.winRate}% WR (${labMetaMatch.games}g)`
+                      : "Custom Deck"}
+                  </div>
+                </div>
+
+                {/* Elixir Cost Curve */}
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-semibold text-slate-400">Elixir Cost Curve</div>
+                  <div className="space-y-1.5">
+                    {elixirBreakdown.map(({ cost, count }) => (
+                      <div key={cost} className="flex items-center gap-2 text-xs">
+                        <span className="w-10 font-mono text-slate-400">{cost} Elx</span>
+                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#0b0e14]">
+                          <div
+                            className="h-full rounded-full bg-fuchsia-500 transition-all"
+                            style={{ width: `${Math.min(100, (count / 4) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-4 text-right font-semibold text-slate-200">{count}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {deckReport && (
+              <div className="space-y-2">
+                {deckModelUsed && (
+                  <span className="inline-block rounded-full bg-blue-500/15 px-3 py-1 text-xs font-medium text-blue-300">
+                    Model: {deckModelUsed}
+                  </span>
+                )}
+                <div className="whitespace-pre-wrap rounded-xl border border-[#232d42] bg-[#121721] p-5 text-sm leading-relaxed text-slate-200">
+                  {deckReport}
+                </div>
+              </div>
+            )}
+
+            {pickingSlot !== null && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+                <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-[#232d42] bg-[#0f141e] p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="font-bold text-white">Pick Card for Slot {pickingSlot + 1}</h3>
+                    <button
+                      onClick={() => setPickingSlot(null)}
+                      className="text-sm text-slate-400 hover:text-white"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <input
+                    value={cardSearch}
+                    onChange={(e) => setCardSearch(e.target.value)}
+                    placeholder="Search any Clash Royale card..."
+                    className="mb-3 rounded-lg border border-[#232d42] bg-[#121721] px-3 py-2 text-sm text-white"
+                  />
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 overflow-y-auto pr-1">
+                    {allCards
+                      .filter((c) => c.name.toLowerCase().includes(cardSearch.toLowerCase()))
+                      .map((card) => {
+                        const duplicateIdx = labDeck.findIndex(
+                          (item, i) => i !== pickingSlot && item.id === card.id
+                        );
+                        return (
+                          <button
+                            key={card.id}
+                            onClick={() => {
+                              setLabDeck((prev) => {
+                                const updated = [...prev];
+                                const hasEvo = Boolean(card.iconUrls?.evolutionMedium);
+                                const hasHero = Boolean(card.iconUrls?.heroMedium);
+                                const nextCard: CRCard = {
+                                  ...card,
+                                  evolutionLevel:
+                                    pickingSlot < 3 ? (hasEvo ? 1 : hasHero ? 2 : 0) : 0
+                                };
+
+                                // If picking a card already in another slot, swap the two slots
+                                if (duplicateIdx !== -1) {
+                                  const displaced = updated[pickingSlot];
+                                  updated[duplicateIdx] = {
+                                    ...displaced,
+                                    evolutionLevel:
+                                      duplicateIdx < 3 ? displaced.evolutionLevel || 0 : 0
+                                  };
+                                }
+                                updated[pickingSlot] = nextCard;
+                                return updated;
+                              });
+                              setPickingSlot(null);
+                            }}
+                            className={`flex flex-col items-center rounded-lg border bg-[#121721] p-2 hover:border-blue-500 ${
+                              activePickingCard?.id === card.id
+                                ? "border-blue-500"
+                                : "border-[#232d42]"
+                            }`}
+                          >
+                            <img
+                              src={
+                                pickingSlot < 3 && card.iconUrls?.evolutionMedium
+                                  ? card.iconUrls.evolutionMedium
+                                  : card.iconUrls?.medium
+                              }
+                              alt={card.name}
+                              className="h-14 w-14 object-contain"
+                            />
+                            <span className="mt-1 w-full truncate text-center text-[11px] text-slate-200">
+                              {card.name}
+                            </span>
+                            {duplicateIdx !== -1 && (
+                              <span className="mt-0.5 text-[9px] font-semibold text-amber-400">
+                                Swap #{duplicateIdx + 1}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="border-t border-[#232d42] bg-[#0b0e14] py-5 text-center text-[11px] text-slate-500 px-4">
+        This content is not affiliated with, endorsed, sponsored, or specifically approved by
+        Supercell and Supercell is not responsible for it. For more information see Supercell&apos;s
+        Fan Content Policy: www.supercell.com/fan-content-policy.
+      </footer>
+
+      <CoachDrawer
+        battle={selectedBattle}
+        playerTag={player?.tag || ""}
+        onClose={() => setSelectedBattle(null)}
+      />
+    </div>
+  );
+}
