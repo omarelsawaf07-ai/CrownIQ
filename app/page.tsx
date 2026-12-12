@@ -13,6 +13,7 @@ import {
   BarChart3
 } from "lucide-react";
 import { CRPlayer, CRBattle, CRCard, avgElixir, shortestCycleCost } from "@/lib/clash";
+import { detectArchetype } from "@/lib/cr-engine";
 import DeckGrid from "@/components/DeckGrid";
 import CoachDrawer from "@/components/CoachDrawer";
 
@@ -118,6 +119,8 @@ export default function HomePage() {
 
   const evoCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel === 1).length;
   const heroCount = labDeck.slice(0, 3).filter((c) => c.evolutionLevel && c.evolutionLevel >= 2).length;
+  const totalElixirCost = labDeck.reduce((sum, c) => sum + (typeof c.elixirCost === "number" ? c.elixirCost : 0), 0);
+  const detectedLabArchetype = detectArchetype(labDeck);
 
   const analyzeLabDeck = async () => {
     if (labDeck.length < 8) return;
@@ -431,7 +434,7 @@ export default function HomePage() {
               <div>
                 <h1 className="text-xl font-extrabold text-white">Deck Lab & Live Stats</h1>
                 <p className="text-xs text-slate-400">
-                  All {allCards.length} official Clash Royale cards synced live. Tap any slot to swap cards.
+                  Archetype: <span className="font-semibold text-blue-400">{detectedLabArchetype}</span> • {allCards.length} official cards synced
                 </p>
               </div>
               <button
@@ -444,8 +447,4 @@ export default function HomePage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-[#232d42] bg-[#121721] p-4">
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <BarChart3 className="h-3.5 w-3.5 text-fuchsia-400" /> Avg Elixir
-           
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3"
