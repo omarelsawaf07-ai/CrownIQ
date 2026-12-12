@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { buildMatchupFacts, detectArchetype } from "@/lib/cr-engine";
 
 export const maxDuration = 60;
 
-const PRO_SYSTEM_PROMPT = `You are a Top-100 Ultimate Champion Clash Royale coach (on the level of Mohamed Light, Ian77, Ryley, and Morten).
-
-STRICT ANTI-FLUFF RULES:
-1. NEVER give generic advice like "manage your elixir", "be patient", or "track their cycle" without specifying the EXACT card, EXACT elixir trade, and EXACT tile placement.
-2. ALWAYS name exact Clash Royale grid tile coordinates when describing placements (e.g., "high 4-3 building to dodge Earthquake/Lightning", "anti-Magic Archer 3-2", "center 0-3 kite into opposite lane").
-3. Be brutally honest about matchup advantage (e.g., 35-65 losing matchup) and state the exact WIN-CONDITION SHIFT.
-4. Identify the #1 THROW CONDITION—the single specific misplay that instantly loses this matchup.
+const PRO_SYSTEM_PROMPT = `You are a Top-100 Ultimate Champion Clash Royale coach.
+You MUST obey the VERIFIED_FACTS and STRICT_FORBIDDEN_CLAIMS provided in the prompt.
+NEVER invent a spell kill or building interaction that contradicts STRICT_FORBIDDEN_CLAIMS or VERIFIED_FACTS.
+Speak like an experienced pro coach—direct, specific, and grounded in exact card interactions and grid tiles.
 
 Format your response in clean Markdown with these exact 5 headings:
-## 1. Matchup Verdict & Win-Condition Shift
-## 2. Exact Tile Placements & Card-vs-Card Interactions
-## 3. The #1 Throw Condition (How You Lose This)
-## 4. Phase Gameplan (1x Elixir -> 2x Elixir -> Tiebreaker)
-## 5. Actionable Drill for Your Next Game`;
+## 1. Matchup Verdict & Archetype Dynamic
+## 2. Verified Card & Spell Interactions + Tile Placements
+## 3. The #1 Throw Condition
+## 4. 1x vs 2x Elixir Gameplan
+## 5. Next-Game Focus`;
 
 const FREE_MODEL_CHAIN = [
   process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
@@ -25,6 +23,15 @@ const FREE_MODEL_CHAIN = [
   "gemini-3.8-flash",
   "gemini-3.6-flash"
 ];
+
+function parseCardsFromDeckString(deckStr: string) {
+  if (!deckStr) return [];
+  return deckStr
+    .split(",")
+    .map((part) => part.replace(/\[(EVO|HERO)\]/gi, "").trim())
+    .filter(Boolean)
+    .map((name) => ({ name }));
+}
 
 async function generateWithFallback(ai: GoogleGenAI, contents: unknown) {
   let lastError: unknown = null;
@@ -36,7 +43,7 @@ async function generateWithFallback(ai: GoogleGenAI, contents: unknown) {
         contents: contents as never,
         config: {
           systemInstruction: PRO_SYSTEM_PROMPT,
-          temperature: 0.35
+          temperature: 0.25
         }
       });
       return { response, modelUsed: model };
@@ -72,19 +79,22 @@ export async function POST(req: Request) {
     const { mode, playerDeck, opponentDeck, matchStats, frames, customQuestion } = body;
     const ai = new GoogleGenAI({ apiKey });
 
+    const myParsed = parseCardsFromDeckString(playerDeck || "");
+    const oppParsed = parseCardsFromDeckString(opponentDeck || "");
+    const facts = buildMatchupFacts(myParsed, oppParsed);
+
     if (mode === "video" && Array.isArray(frames) && frames.length > 0) {
       const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
         {
           text: `Analyze these sequential screenshots from a Clash Royale replay.
+MY_ARCHETYPE: ${facts.myArchetype} | OPP_ARCHETYPE: ${facts.oppArchetype}
 Player Deck: ${playerDeck || "See video"}
 Opponent Deck: ${opponentDeck || "See video"}
 Match Result / Telemetry: ${JSON.stringify(matchStats || {})}
+VERIFIED_FACTS: ${JSON.stringify(facts.verifiedInteractions)}
+STRICT_FORBIDDEN_CLAIMS: ${JSON.stringify(facts.strictForbiddenClaims)}
 
-Give a brutal, pro-level TIMESTAMPED REPLAY BREAKDOWN:
-- Identify every major misplay (wrong tile placement, wasted spell, leaking elixir, poor kite, bad counter-push) referencing the exact frame/clock time visible in the screenshots.
-- Tell the player the exact card & tile they SHOULD have played instead.
-- Highlight 1-2 good plays they actually made so they repeat them.
-- End with the single biggest habit costing them games.`
+Give a direct, pro-level TIMESTAMPED REPLAY BREAKDOWN obeying STRICT_FORBIDDEN_CLAIMS.`
         }
       ];
 
@@ -97,36 +107,43 @@ Give a brutal, pro-level TIMESTAMPED REPLAY BREAKDOWN:
       }
 
       const { response, modelUsed } = await generateWithFallback(ai, [{ role: "user", parts }]);
-
       return NextResponse.json({
         analysis: response.text || "No analysis generated.",
         modelUsed,
-        sources: []
+        facts
       });
     }
 
     const prompt =
       mode === "deck"
         ? `Evaluate this Clash Royale deck in the current live meta:
-Deck (first 3 slots are special Evo/Hero/Wild slots): ${playerDeck}${customQuestion ? `Player question: ${customQuestion}` : ""}
+DETECTED_ARCHETYPE: ${detectArchetype(myParsed)}
+DECK: ${playerDeck}
+${customQuestion ? `Player question: ${customQuestion}` : ""}
+VERIFIED_CARD_FACTS: ${JSON.stringify(facts.verifiedInteractions)}
+STRICT_FORBIDDEN_CLAIMS: ${JSON.stringify(facts.strictForbiddenClaims)}
 
-Tell the player:
-1. Exact Archetype & Meta Viability Score (1-10)
-2. Hard Counters & Specific Weaknesses (name exact meta decks & cards that destroy this)
-3. Exact 1-2 Card Swaps (and Evo/Hero slot optimization) that immediately raise win rate—explain the exact interaction each swap fixes.`
+Give a sharp, accurate pro deck evaluation:
+1. Archetype & Meta Viability Score (1-10)
+2. Real Matchup Vulnerabilities (based on missing roles/win-cons/counters)
+3. Exact 1-2 Card Swaps & why each swap fixes a real interaction.`
         : `Analyze this exact Clash Royale match:
-MY DECK (first 3 slots are special Evo/Hero/Wild slots): ${playerDeck}
-OPPONENT DECK (first 3 slots are special Evo/Hero/Wild slots): ${opponentDeck}
-MATCH TELEMETRY: ${JSON.stringify(matchStats || {})}
+MY_ARCHETYPE: ${facts.myArchetype} (WinCons: ${facts.myWinCons.join(", ") || "None detected"}, Buildings: ${facts.myBuildings.join(", ") || "None"})
+OPP_ARCHETYPE: ${facts.oppArchetype} (WinCons: ${facts.oppWinCons.join(", ") || "None detected"}, Buildings: ${facts.oppBuildings.join(", ") || "None"})
+MY_DECK: ${playerDeck}
+OPP_DECK: ${opponentDeck}
+MATCH_TELEMETRY: ${JSON.stringify(matchStats || {})}
+VERIFIED_FACTS: ${JSON.stringify(facts.verifiedInteractions)}
+STRICT_FORBIDDEN_CLAIMS: ${JSON.stringify(facts.strictForbiddenClaims)}
 
-Deliver a concrete, zero-fluff pro coaching report.`;
+Deliver a concrete pro coaching report using ONLY verified interactions.`;
 
     const { response, modelUsed } = await generateWithFallback(ai, prompt);
 
     return NextResponse.json({
       analysis: response.text || "No analysis generated.",
       modelUsed,
-      sources: []
+      facts
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "AI analysis failed";
