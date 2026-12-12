@@ -150,7 +150,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     roles: ["splash", "mini_tank"],
     hardCounters: ["Hog Rider (knockback)", "Goblin Barrel", "Graveyard", "Wall Breakers", "Royal Hogs"],
     countersMe: ["Air troops (Minions/Bats/Phoenix/Dragon)", "Mini P.E.K.K.A / P.E.K.K.A"],
-    placementTip: "Use Bowler for knockback lanes and Graveyard/ground swarms; high HP keeps it standing against light spells."
+    placementTip: "NOTE: Fireball (689 dmg) does NOT kill Bowler (2,081 HP), and Earthquake does NOT affect ground troops. Use Bowler for knockback lanes and Graveyard/ground swarms."
   },
   "earthquake": {
     name: "Earthquake",
@@ -161,8 +161,8 @@ const CARD_KB: Record<string, CardKnowledge> = {
     isBuildingSpell: true,
     roles: ["big_spell"],
     hardCounters: ["Cannon", "Tesla", "Bomb Tower", "Inferno Tower", "Mortar", "X-Bow", "Goblin Hut"],
-    countersMe: ["Opponent has NO buildings"],
-    placementTip: "Earthquake targets building damage + ground slow; do not treat it as high damage against troop-only decks."
+    countersMe: ["Opponent has NO buildings (Earthquake gets almost zero value against troop-only decks)"],
+    placementTip: "CRITICAL: Earthquake deals bonus damage ONLY to BUILDINGS and slows ground troops. Never hype EQ value against a deck with zero buildings."
   },
   "fireball": {
     name: "Fireball",
@@ -171,8 +171,8 @@ const CARD_KB: Record<string, CardKnowledge> = {
     spellTowerDmgLv11: 159,
     roles: ["big_spell"],
     hardCounters: ["Barbarians", "Musketeer", "Wizard", "Flying Machine", "Zappies", "Royal Hogs"],
-    countersMe: ["High-HP tanks survive Fireball easily"],
-    placementTip: "689 Lv11 damage clears mid-HP support/swarms and deals 159 tower damage."
+    countersMe: ["High-HP tanks (Bowler, Knight, Valkyrie, P.E.K.K.A, Giant) survive Fireball easily"],
+    placementTip: "689 Lv11 damage kills ~<=689 HP targets (like Musketeer/Wizard/Zappies) and hits 159 tower damage. Never claim Fireball one-shots high-HP tanks."
   },
   "poison": {
     name: "Poison",
@@ -211,7 +211,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     spellTowerDmgLv11: 58,
     roles: ["small_spell"],
     hardCounters: ["Goblin Barrel", "Skeleton Army", "Goblin Gang", "Princess", "Dart Goblin"],
-    countersMe: ["Air units and heavy tanks"],
+    countersMe: ["Air units (Bats, Minions, Mega Minion, Phoenix, Dragons) and heavy tanks"],
     placementTip: "Hits ground only; save for Goblin Barrel/Princess/swarms when needed."
   },
   "arrows": {
@@ -250,7 +250,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     roles: ["building"],
     hardCounters: ["Hog Rider", "Giant", "Royal Hogs", "Ram Rider"],
     countersMe: ["Earthquake", "Lightning", "Air pushes (Balloon/Lava Hound)"],
-    placementTip: "Place at 4-3 (high pull) to pull Hog/Giant/Ram Rider across both towers."
+    placementTip: "Place at 4-3 (high pull) to pull Hog/Giant/Ram Rider across both towers; avoid 4-3 if opponent has EQ unless baiting."
   },
   "tesla": {
     name: "Tesla",
@@ -269,7 +269,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     dmgLv11: 222,
     roles: ["building", "splash"],
     hardCounters: ["Royal Hogs", "Goblin Drill", "Barbarians", "Goblin Gang", "Hog Rider"],
-    countersMe: ["Air units", "Earthquake"],
+    countersMe: ["Air units (Lava Hound, Balloon, Minions)", "Earthquake"],
     placementTip: "4-3 placement shuts down Royal Hogs, Drill, and ground swarms with splash + death bomb."
   },
   "inferno tower": {
@@ -289,7 +289,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     roles: ["splash", "mini_tank"],
     hardCounters: ["Royal Hogs", "Wall Breakers", "Ground swarm pushes"],
     countersMe: ["P.E.K.K.A", "Mini P.E.K.K.A", "Inferno Tower/Dragon", "Knight kiting"],
-    placementTip: "Drop on clustered ground support/Hogs for spawn + jump damage."
+    placementTip: "Drop on clustered ground support/Hogs for spawn + jump damage; never treat Mega Knight as a win condition."
   },
   "p.e.k.k.a": {
     name: "P.E.K.K.A",
@@ -298,7 +298,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     dmgLv11: 867,
     roles: ["tank_killer", "mini_tank"],
     hardCounters: ["Mega Knight", "Golem", "Giant", "Royal Giant", "Ram Rider", "Battle Ram"],
-    countersMe: ["Swarms", "Kiting with cheap cycle cards"],
+    countersMe: ["Swarms (Skeleton Army, Goblin Gang, Minions)", "Kiting with cheap cycle cards"],
     placementTip: "Defend heavy tanks at 3-2 / 4-3 to counter-push; kite with cheap cycle cards when facing opponent P.E.K.K.A."
   },
   "mini p.e.k.k.a": {
@@ -308,7 +308,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     dmgLv11: 720,
     roles: ["tank_killer", "mini_tank"],
     hardCounters: ["Hog Rider", "Royal Giant", "Giant", "Valkyrie", "Wizard"],
-    countersMe: ["Swarms", "Cheap cycle distraction"],
+    countersMe: ["Swarms (Skeletons, Goblins, Bats)", "Cheap cycle distraction"],
     placementTip: "High single-target burst; place right on top of Hog Rider or Royal Giant."
   },
   "valkyrie": {
@@ -327,7 +327,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     hpLv11: 1766,
     dmgLv11: 202,
     roles: ["mini_tank"],
-    hardCounters: ["Musketeer", "Wizard", "Archers", "Miner", "Hog Rider"],
+    hardCounters: ["Musketeer", "Wizard", "Archers", "Miner", "Hog Rider (with support)"],
     countersMe: ["Tank killers", "Swarms"],
     placementTip: "High HP-per-elixir mini-tank for kiting or tanking tower shots."
   },
@@ -376,8 +376,8 @@ const CARD_KB: Record<string, CardKnowledge> = {
     hpLv11: 81,
     dmgLv11: 81,
     roles: ["cycle", "swarm"],
-    hardCounters: ["Mini P.E.K.K.A", "Prince", "P.E.K.K.A", "Musketeer"],
-    countersMe: ["Any small spell"],
+    hardCounters: ["Mini P.E.K.K.A", "Prince", "P.E.K.K.A (distraction)", "Musketeer (surround)"],
+    countersMe: ["Any small spell (Log, Rage/Zap, Arrows, Barb Barrel)"],
     placementTip: "Surround ranged/single-target troops or pull/cycle fast."
   },
   "ice spirit": {
@@ -386,7 +386,7 @@ const CARD_KB: Record<string, CardKnowledge> = {
     hpLv11: 230,
     dmgLv11: 110,
     roles: ["cycle", "reset"],
-    hardCounters: ["Hog Rider", "Prince/Ram Rider"],
+    hardCounters: ["Hog Rider (extra hits saved)", "Prince/Ram Rider charge reset"],
     countersMe: ["Tower/spells"],
     placementTip: "1-elixir freeze + cycle piece; pair with cheap defense to save tower hits."
   }
@@ -453,6 +453,8 @@ export interface MatchupFacts {
   oppWinCons: string[];
   myBuildings: string[];
   oppBuildings: string[];
+  mySpells: Array<{ name: string; isBuildingOnly: boolean; killsOppCards: string[] }>;
+  oppSpells: Array<{ name: string; isBuildingOnly: boolean; killsMyCards: string[] }>;
   verifiedInteractions: string[];
   strictForbiddenClaims: string[];
 }
@@ -477,10 +479,9 @@ export function buildMatchupFacts(
     .filter((k) => k.roles.includes("big_spell") || k.roles.includes("small_spell"))
     .map((sp) => {
       const dmg = sp.dmgLv11 || 0;
-      const kills =
-        dmg > 0
-          ? oppKB.filter((t) => typeof t.hpLv11 === "number" && dmg >= t.hpLv11).map((t) => t.name)
-          : [];
+      const kills = dmg > 0
+        ? oppKB.filter((t) => typeof t.hpLv11 === "number" && dmg >= t.hpLv11).map((t) => t.name)
+        : [];
       return {
         name: sp.name,
         isBuildingOnly: Boolean(sp.isBuildingSpell),
@@ -492,10 +493,9 @@ export function buildMatchupFacts(
     .filter((k) => k.roles.includes("big_spell") || k.roles.includes("small_spell"))
     .map((sp) => {
       const dmg = sp.dmgLv11 || 0;
-      const kills =
-        dmg > 0
-          ? myKB.filter((t) => typeof t.hpLv11 === "number" && dmg >= t.hpLv11).map((t) => t.name)
-          : [];
+      const kills = dmg > 0
+        ? myKB.filter((t) => typeof t.hpLv11 === "number" && dmg >= t.hpLv11).map((t) => t.name)
+        : [];
       return {
         name: sp.name,
         isBuildingOnly: Boolean(sp.isBuildingSpell),
@@ -513,7 +513,7 @@ export function buildMatchupFacts(
   }
   if (myBuildings.length === 0) {
     strictForbiddenClaims.push(
-      "You have ZERO buildings. NEVER claim you have a defensive building to pull win-cons."
+      "You have ZERO buildings. NEVER claim you have a defensive building (like Cannon/Tesla/Bomb Tower) to pull win-cons."
     );
   }
 
@@ -538,4 +538,33 @@ export function buildMatchupFacts(
       strictForbiddenClaims.push(
         `Opponent's ${sp.name} does NOT one-shot your high-HP troops (${myKB
           .filter((t) => (t.hpLv11 || 0) >= 1200)
-          .map((t) => t.nam
+          .map((t) => t.name)
+          .join(", ")}).`
+      );
+    }
+  }
+
+  for (const mk of myKB) {
+    for (const ok of oppKB) {
+      if (mk.hardCounters.some((hc) => hc.toLowerCase().includes(ok.name.toLowerCase()))) {
+        verifiedInteractions.push(`Your ${mk.name} is a verified answer to opponent's ${ok.name}.`);
+      }
+      if (ok.hardCounters.some((hc) => hc.toLowerCase().includes(mk.name.toLowerCase()))) {
+        verifiedInteractions.push(`Opponent's ${ok.name} is a verified answer to your ${mk.name}.`);
+      }
+    }
+  }
+
+  return {
+    myArchetype,
+    oppArchetype,
+    myWinCons,
+    oppWinCons,
+    myBuildings,
+    oppBuildings,
+    mySpells,
+    oppSpells,
+    verifiedInteractions: Array.from(new Set(verifiedInteractions)).slice(0, 14),
+    strictForbiddenClaims: Array.from(new Set(strictForbiddenClaims))
+  };
+}
